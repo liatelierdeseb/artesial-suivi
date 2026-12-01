@@ -151,6 +151,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
     const cours = d.chantiers.filter(c => st(c.statut).startsWith('en cours'));
     const avenir = d.chantiers.filter(c => !st(c.statut).startsWith('termin') && !st(c.statut).startsWith('en cours'));
     const T = d.totaux;
+    const P = d.prevision || {libelle:'mois en cours', lignes:[], jours:0, total:0};
     let h = '';
 
     h += '<nav><a href="#impact">Ce que ça apporte</a><a href="#fait">Réalisé</a><a href="#cours">En cours</a><a href="#avenir">À venir</a><a href="#factu">Facturation</a></nav>';
@@ -162,7 +163,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
       + kpi('Actions menées', T.actions, 'depuis septembre 2026')
       + kpi('Temps facturé', jrs(T.joursInvestis).replace(' jours',' j').replace(' jour',' j'), 'depuis le début')
       + kpi('Facturé à ce jour', eur(T.facture), 'HT')
-      + kpi('Estimation à venir', eur(T.aVenir), jrs(T.aVenirJours) + ' estimés')
+      + kpi('Prévu en ' + P.libelle.replace(/ \d{4}$/,''), eur(P.total), jrs(P.jours) + ' estimés, HT')
       + '</div>';
 
     // Impact
@@ -189,18 +190,22 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
 
     // À venir
     h += '<section id="avenir"><h2>Chantiers à venir <span class="n">'+avenir.length+'</span></h2><div class="upc">'
-      + avenir.map(c => '<div class="up" style="border-left:4px solid '+coul[c.nom]+'"><div class="row"><h3>'+esc(c.nom)+'</h3>'+pill(c.statut)+'</div><span class="muted" style="font-size:.88rem">'+esc(c.benefice)+'</span><div class="row"><span class="muted" style="font-size:.82rem">'+(c.joursAVenir?'Estimation : '+jrs(c.joursAVenir):'À chiffrer')+(c.echeance?' · '+esc(c.echeance):'')+'</span><span class="cost">'+(c.joursAVenir?eur(c.coutAVenir):'')+'</span></div>'+(c.prochaine?'<span class="next">'+esc(c.prochaine)+'</span>':'')+'</div>').join('')
-      + '</div><p class="muted" style="margin:0;font-size:.82rem">Les estimations reprennent l\'effort évalué lors de l\'audit ; chaque chantier n\'est lancé qu\'avec votre accord.</p></section>';
+      + avenir.map(c => '<div class="up" style="border-left:4px solid '+coul[c.nom]+'"><div class="row"><h3>'+esc(c.nom)+'</h3>'+pill(c.statut)+'</div><span class="muted" style="font-size:.88rem">'+esc(c.benefice)+'</span><div class="row"><span class="muted" style="font-size:.82rem">'+(c.joursAVenir?'Estimation : '+jrs(c.joursAVenir):esc(c.estimTexte||'À chiffrer'))+(c.echeance?' · '+esc(c.echeance):'')+'</span><span class="cost">'+(c.joursAVenir?eur(c.coutAVenir):'')+'</span></div>'+(c.prochaine?'<span class="next">'+esc(c.prochaine)+'</span>':'')+'</div>').join('')
+      + '</div><p class="muted" style="margin:0;font-size:.82rem">Estimations indicatives ; chaque chantier n\'est lancé qu\'avec votre accord.</p></section>';
 
     // Facturation
-    const tot = T.facture + T.enCours + T.aVenir || 1;
+    const tot = T.facture + T.enCours + P.total || 1;
     h += '<section id="factu"><h2>Facturation</h2><div class="money">'
       + kpi('Facturé', eur(T.facture), 'HT, factures émises')
       + kpi('En cours', eur(T.enCours), 'HT, mois en cours et à facturer')
-      + kpi('Estimation à venir', eur(T.aVenir), 'HT, chantiers à venir')
-      + '</div><div class="bar"><i style="width:'+(T.facture/tot*100)+'%;background:var(--accent)"></i><i style="width:'+(T.enCours/tot*100)+'%;background:var(--amber)"></i><i style="width:'+(T.aVenir/tot*100)+'%;background:#C9D6CF"></i></div>'
-      + '<div class="legend"><span style="--k:var(--accent)">Facturé</span><span style="--k:var(--amber)">En cours</span><span style="--k:#C9D6CF">Estimation à venir</span></div>';
-    h += '<div class="grid">' + d.periodes.slice().reverse().map(p => {
+      + kpi('Estimation ' + P.libelle, eur(P.total), 'HT, ' + jrs(P.jours) + ' prévus')
+      + '</div><div class="bar"><i style="width:'+(T.facture/tot*100)+'%;background:var(--accent)"></i><i style="width:'+(T.enCours/tot*100)+'%;background:var(--amber)"></i><i style="width:'+(P.total/tot*100)+'%;background:#C9D6CF"></i></div>'
+      + '<div class="legend"><span style="--k:var(--accent)">Facturé</span><span style="--k:var(--amber)">En cours</span><span style="--k:#C9D6CF">Estimation '+esc(P.libelle)+'</span></div>';
+    const prevCarte = P.lignes.length ? '<div class="card" style="--c:#C9D6CF;border-style:dashed"><div class="top"><div><div class="eyebrow">Prévision</div><h3>'+esc(P.libelle.replace(/^./,c=>c.toUpperCase()))+'</h3></div><span class="pill slate">Estimation</span></div>'
+      + '<table><thead><tr><th>Chantier</th><th class="n">Temps</th><th class="n">Montant HT</th></tr></thead><tbody>'
+      + P.lignes.map(l => '<tr><td>'+esc(l.chantier)+'</td><td class="n">'+jrs(l.jours)+'</td><td class="n">'+eur(l.montant)+'</td></tr>').join('')
+      + '<tr class="t"><td>Total estimé</td><td class="n">'+jrs(P.jours)+'</td><td class="n">'+eur(P.total)+'</td></tr></tbody></table><span class="muted" style="font-size:.84rem">Seul le temps réellement passé sera facturé.</span></div>' : '';
+    h += '<div class="grid">' + prevCarte + d.periodes.slice().reverse().map(p => {
       const f = st(p.statut).startsWith('factur');
       const lignes = p.lignes.length ? '<table><thead><tr><th>Chantier</th><th class="n">Temps</th><th class="n">Montant HT</th></tr></thead><tbody>'
         + p.lignes.map(l => '<tr><td>'+esc(l.chantier)+'</td><td class="n">'+(l.jours==null?'forfait':jrs(l.jours))+'</td><td class="n">'+eur(l.montant)+'</td></tr>').join('')
@@ -222,7 +227,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
       + (c.benefice?'<p class="benef">'+esc(c.benefice)+'</p>':'')
       + (c.indicateurs.length?'<div class="inds">'+c.indicateurs.map(x => '<div class="ind"><b>'+esc(x.v)+'</b><span>'+esc(x.l)+'</span></div>').join('')+'</div>':'')
       + (c.livrables.length?'<div class="chips">'+c.livrables.map(l => '<span class="chip">'+esc(l)+'</span>').join('')+'</div>':'')
-      + '<div class="meta"><span>Temps facturé : <b>'+(c.joursInvestis?jrs(c.joursInvestis):'aucun')+'</b></span>'+(c.joursAVenir?'<span>Estimation à venir : <b>'+jrs(c.joursAVenir)+'</b></span>':'')+'</div>'
+      + (c.prevuMois?'<div class="meta"><span>Prévu ce mois-ci : <b>'+jrs(c.prevuMois)+'</b></span></div>':'')
       + (c.prochaine?'<span class="next">'+esc(c.prochaine)+'</span>':'')
       + '</article>';
   }
