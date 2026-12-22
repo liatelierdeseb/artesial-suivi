@@ -147,14 +147,17 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
     const dt = new Date(d.majLe);
     document.getElementById('maj').textContent = 'Données à jour au ' + dt.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}) + ' à ' + dt.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
     const coul = {}; d.chantiers.forEach((c,i) => coul[c.nom] = COUL[i % COUL.length]);
-    const faits = d.chantiers.filter(c => st(c.statut).startsWith('termin'));
-    const cours = d.chantiers.filter(c => st(c.statut).startsWith('en cours'));
-    const avenir = d.chantiers.filter(c => !st(c.statut).startsWith('termin') && !st(c.statut).startsWith('en cours'));
+    // Sous-traitance chez les clients d'Artesial : affichée à part, hors accompagnement interne
+    const stCh = d.chantiers.filter(c => c.st);
+    const internes = d.chantiers.filter(c => !c.st);
+    const faits = internes.filter(c => st(c.statut).startsWith('termin'));
+    const cours = internes.filter(c => st(c.statut).startsWith('en cours'));
+    const avenir = internes.filter(c => !st(c.statut).startsWith('termin') && !st(c.statut).startsWith('en cours'));
     const T = d.totaux;
     const P = d.prevision || {libelle:'mois en cours', lignes:[], jours:0, total:0};
     let h = '';
 
-    h += '<nav><a href="#impact">Ce que ça apporte</a><a href="#fait">Réalisé</a><a href="#cours">En cours</a><a href="#avenir">À venir</a><a href="#factu">Facturation</a></nav>';
+    h += '<nav><a href="#impact">Ce que ça apporte</a><a href="#fait">Réalisé</a><a href="#cours">En cours</a><a href="#avenir">À venir</a><a href="#factu">Facturation</a>'+(stCh.length?'<a href="#soustraitance">Sous-traitance</a>':'')+'</nav>';
 
     // Indicateurs clés
     h += '<div class="kpis">'
@@ -168,7 +171,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
 
     // Impact
     const imp = [];
-    d.chantiers.filter(c => !st(c.statut).startsWith('à venir')).forEach(c => c.indicateurs.slice(0,2).forEach(x => imp.push({c, x})));
+    internes.filter(c => !st(c.statut).startsWith('à venir')).forEach(c => c.indicateurs.slice(0,2).forEach(x => imp.push({c, x})));
     if (imp.length) {
       h += '<section id="impact"><h2>Ce que l\'accompagnement vous apporte</h2><div class="impact">'
         + imp.slice(0,8).map(o => '<div class="imp" style="--c:'+coul[o.c.nom]+'"><span class="v">'+esc(o.x.v)+'</span><span class="l">'+esc(o.x.l)+'</span><span class="s">'+esc(o.c.nom)+'</span></div>').join('')
@@ -179,7 +182,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
     h += '<section id="fait"><h2>Ce qui a été réalisé <span class="n">'+T.actions+' actions</span></h2>';
     if (faits.length) h += '<div class="grid">' + faits.map(c => carte(c, coul[c.nom])).join('') + '</div>';
     const parMois = {};
-    d.activites.forEach(a => (parMois[a.mois] = parMois[a.mois] || []).push(a));
+    d.activites.filter(a => !a.st).forEach(a => (parMois[a.mois] = parMois[a.mois] || []).push(a));
     const mois = Object.keys(parMois).sort().reverse();
     h += '<div class="timeline">' + mois.map((m,i) => '<details'+(i===0?' open':'')+'><summary><span>'+esc(moisLib(m).replace(/^./,c=>c.toUpperCase()))+'</span><span class="muted">'+parMois[m].length+' action'+(parMois[m].length>1?'s':'')+'</span></summary>'
       + parMois[m].map(a => '<div class="ev"><span class="dt">'+esc(a.date.slice(0,5))+'</span><div><div class="ch'+(a.reunion?' meet':'')+'" style="--c:'+(coul[a.chantier]||'var(--accent)')+'">'+esc(a.chantier)+'</div>'+esc(a.quoi)+'</div></div>').join('')
@@ -205,21 +208,38 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
       + '<table><thead><tr><th>Chantier</th><th class="n">Temps</th><th class="n">Montant HT</th></tr></thead><tbody>'
       + P.lignes.map(l => '<tr><td>'+esc(l.chantier)+'</td><td class="n">'+jrs(l.jours)+'</td><td class="n">'+eur(l.montant)+'</td></tr>').join('')
       + '<tr class="t"><td>Total estimé</td><td class="n">'+jrs(P.jours)+'</td><td class="n">'+eur(P.total)+'</td></tr></tbody></table><span class="muted" style="font-size:.84rem">Seul le temps réellement passé sera facturé.</span></div>' : '';
-    h += '<div class="grid">' + prevCarte + d.periodes.slice().reverse().map(p => {
-      const f = st(p.statut).startsWith('factur');
-      const lignes = p.lignes.length ? '<table><thead><tr><th>Chantier</th><th class="n">Temps</th><th class="n">Montant HT</th></tr></thead><tbody>'
-        + p.lignes.map(l => '<tr><td>'+esc(l.chantier)+'</td><td class="n">'+(l.jours==null?'forfait':jrs(l.jours))+'</td><td class="n">'+eur(l.montant)+'</td></tr>').join('')
-        + '<tr class="t"><td>Total</td><td class="n">'+jrs(p.jours)+'</td><td class="n">'+eur(p.total)+'</td></tr></tbody></table>' : '<span class="muted">Aucun temps saisi pour l\'instant.</span>';
-      return '<div class="card" style="--c:'+(f?'var(--accent)':'var(--amber)')+'"><div class="top"><div><div class="eyebrow">'+esc(p.dates)+'</div><h3>'+esc(p.libelle)+'</h3></div>'+pill(p.statut)+'</div>'+lignes+(p.factureLe?'<span class="muted" style="font-size:.84rem">Facture émise le '+esc(p.factureLe)+'</span>':'')+(p.note?'<span class="muted" style="font-size:.84rem">'+esc(p.note)+'</span>':'')+'</div>';
-    }).join('') + '</div>';
+    h += '<div class="grid">' + prevCarte + d.periodes.slice().reverse().map(p => periode(p, p.lignes, p.jours, p.total, true)).join('') + '</div>';
     if (d.rapports.length) {
       h += '<div class="card" style="--c:var(--slate)"><h3>Rapports d\'activité mensuels</h3><span class="muted" style="font-size:.88rem">Le détail de tout ce qui a été produit, mois par mois.</span><div class="btns">'
         + d.rapports.map(r => '<a class="btn" href="'+esc(r.lien)+'" target="_blank" rel="noopener">'+esc(r.libelle || moisLib(r.mois))+'</a>').join('') + '</div></div>';
     }
     h += '</section>';
+
+    // Sous-traitance chez les clients d'Artesial
+    if (stCh.length) {
+      const PS = d.previsionST || {lignes:[], jours:0, total:0};
+      const pST = d.periodes.filter(p => (p.lignesST || []).length).reverse();
+      const actST = d.activites.filter(a => a.st);
+      h += '<section id="soustraitance"><h2>Interventions chez vos clients (sous-traitance)</h2>'
+        + '<p class="muted" style="margin:0">Interventions de Sébastien auprès des clients d\'Artesial, en sous-traitance. Elles sont suivies et facturées à part de l\'accompagnement interne ci-dessus.</p>'
+        + '<div class="money">' + kpi('Facturé', eur(T.factureST || 0), 'HT, factures émises') + kpi('En cours', eur(T.enCoursST || 0), 'HT, mois en cours et à facturer')
+        + (PS.total ? kpi('Estimation ' + PS.libelle, eur(PS.total), 'HT, ' + jrs(PS.jours) + ' prévus') : '') + '</div>'
+        + '<div class="grid">' + stCh.map(c => carte(c, coul[c.nom])).join('')
+        + pST.map(p => periode(p, p.lignesST, p.joursST, p.totalST, false)).join('') + '</div>'
+        + (actST.length ? '<details><summary><span>Actions menées</span><span class="muted">'+actST.length+' action'+(actST.length>1?'s':'')+'</span></summary>'
+          + actST.map(a => '<div class="ev"><span class="dt">'+esc(a.date.slice(0,5))+'</span><div><div class="ch'+(a.reunion?' meet':'')+'" style="--c:'+(coul[a.chantier]||'var(--accent)')+'">'+esc(a.chantier)+'</div>'+esc(a.quoi)+'</div></div>').join('') + '</details>' : '')
+        + '</section>';
+    }
     app.innerHTML = h;
   }
 
+  function periode(p, ls, jours, total, infos){
+    const f = st(p.statut).startsWith('factur');
+    const lignes = ls.length ? '<table><thead><tr><th>Chantier</th><th class="n">Temps</th><th class="n">Montant HT</th></tr></thead><tbody>'
+      + ls.map(l => '<tr><td>'+esc(l.chantier)+'</td><td class="n">'+(l.jours==null?'forfait':jrs(l.jours))+'</td><td class="n">'+eur(l.montant)+'</td></tr>').join('')
+      + '<tr class="t"><td>Total</td><td class="n">'+jrs(jours)+'</td><td class="n">'+eur(total)+'</td></tr></tbody></table>' : '<span class="muted">Aucun temps saisi pour l\'instant.</span>';
+    return '<div class="card" style="--c:'+(f?'var(--accent)':'var(--amber)')+'"><div class="top"><div><div class="eyebrow">'+esc(p.dates)+'</div><h3>'+esc(p.libelle)+'</h3></div>'+pill(p.statut)+'</div>'+lignes+(p.factureLe?'<span class="muted" style="font-size:.84rem">Facture émise le '+esc(p.factureLe)+'</span>':'')+(infos&&p.note?'<span class="muted" style="font-size:.84rem">'+esc(p.note)+'</span>':'')+'</div>';
+  }
   function kpi(l, v, s, acc){ return '<div class="kpi'+(acc?' accent':'')+'"><span class="eyebrow">'+esc(l)+'</span><span class="v">'+esc(v)+'</span><span class="muted" style="font-size:.8rem">'+esc(s)+'</span></div>'; }
   function pill(s){ const x = st(s); const cl = x.startsWith('termin')||x.startsWith('factur') ? '' : x.startsWith('en pause')||x.startsWith('à venir') ? ' slate' : ' amber'; return '<span class="pill'+cl+'">'+esc(s)+'</span>'; }
   function carte(c, col){
